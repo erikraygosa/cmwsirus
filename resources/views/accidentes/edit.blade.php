@@ -84,7 +84,7 @@
                         @endif
                         <p class="small text-muted mb-1">{{ $img->OriginalFileName }}</p>
                         <p class="small text-muted mb-2">{{ $img->Creado }}</p>
-                        <form method="POST" action="{{ route('accidente.imagenDelete', $img->id) }}"
+                        <form method="POST" action="{{ route('accidente.imagenDelete', $img->getKey()) }}"
                               onsubmit="return confirm('¿Eliminar este archivo?')">
                             @csrf
                             @method('DELETE')

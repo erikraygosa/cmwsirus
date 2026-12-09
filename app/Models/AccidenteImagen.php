@@ -15,6 +15,6 @@ class AccidenteImagen extends Model
         return 'mysql2';
     }
     use HasFactory;
-    protected $primaryKey = 'id';
+    protected $primaryKey = 'Id';
     protected $table = 'tbladjuntos';
 }
