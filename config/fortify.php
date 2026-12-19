@@ -144,7 +144,7 @@ return [
     */
 
     'features' => [
-        Features::registration(),
+        // Features::registration(), // Desactivado: los usuarios se crean solo desde /users
         Features::resetPasswords(),
         // Features::emailVerification(),
         Features::updateProfileInformation(),
