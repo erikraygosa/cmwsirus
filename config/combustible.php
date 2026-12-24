@@ -5,4 +5,6 @@ return [
     'connection' => env('COMBUSTIBLE_DB_CONNECTION'),
     'database' => 'bdcbcsirus',
     'timezone' => 'America/Merida',
+    // Tope por carga; detecta capturas con el punto decimal corrido (27000 en vez de 27.000).
+    'max_litros' => 300,
 ];

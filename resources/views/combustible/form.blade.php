@@ -1,8 +1,9 @@
 @extends('combustible.layout')
+@php($consulta = request()->only(['desde', 'hasta', 'tipo_fecha', 'IdUnidad', 'Turno', 'Estatus', 'page']))
 @section('fuel_content')
 <div class="card card-body">
 <h2 class="h4">{{ $row?'Editar carga #'.$row->IdCarga:'Nueva carga' }}</h2>
-<form id="fuel-capture" method="post" action="{{ $row?route('combustible.update',$row->IdCarga):route('combustible.store') }}" data-fuel-mutation data-redirect="{{ route('combustible.index') }}">
+<form id="fuel-capture" method="post" action="{{ $row?route('combustible.update',$row->IdCarga):route('combustible.store') }}" data-fuel-mutation data-redirect="{{ route('combustible.index', $consulta) }}{{ $row ? '#carga-'.$row->IdCarga : '' }}">
 @csrf
 @if($row)@method('PUT')<input type="hidden" name="Operacion" value="{{ $token }}"><input type="hidden" name="Version" value="{{ $version }}">@else<input type="hidden" name="TokenRegistro" value="{{ $token }}">@endif
 <div class="row">
@@ -16,7 +17,7 @@
 <div class="col-md-6"><label for="NumeroTicket">Número de ticket</label><input id="NumeroTicket" name="NumeroTicket" type="text" class="form-control" maxlength="50" value="{{ $row->NumeroTicket??'' }}" required></div>
 <div class="col-md-6"><label for="Km">Kilometraje (opcional)</label><input id="Km" name="Km" type="number" min="0" max="4294967295" step="1" class="form-control" value="{{ $row->Km??'' }}"></div>
 </div>
-<div class="row mt-3"><div class="col-md-4"><label for="Litros">Litros</label><input id="Litros" name="Litros" type="number" min="0.001" max="99999999.999" step="0.001" class="form-control" value="{{ $row->Litros??'' }}" required></div>
+<div class="row mt-3"><div class="col-md-4"><label for="Litros">Litros</label><input id="Litros" name="Litros" type="number" min="0.001" max="{{ config('combustible.max_litros') }}" step="0.001" class="form-control" value="{{ $row->Litros??'' }}" required></div>
 <div class="col-md-8"><label>Precio e importe</label><p id="fuel-quote" aria-live="polite">{{ $row?'Precio histórico: $'.$row->PrecioLitro.' · Importe: $'.$row->Importe.' · Precio del '.$row->FechaPrecio:'Ingrese fecha de carga y litros para consultar el precio.' }}</p></div></div>
 <label for="Observaciones" class="mt-3">Observaciones (opcional)</label><textarea id="Observaciones" name="Observaciones" class="form-control" maxlength="255">{{ $row->Observaciones??'' }}</textarea>
 <button type="submit" class="btn btn-primary">{{ $row?'Guardar cambios':'Registrar carga' }}</button>

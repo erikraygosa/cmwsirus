@@ -663,3 +663,24 @@ it('shows a controlled unavailable response when MySQL metadata waits expire', f
     $this->get('/combustible')->assertStatus(503)->assertSee('La base está ocupada por un bloqueo.');
     expect(config('adminlte'))->toBe($settings);
 });
+
+it('rejects a charge above the litre cap, the shifted decimal point case', function () {
+    $this->seed(CombustiblePermissionSeeder::class);
+    $user = User::factory()->create();
+    $user->givePermissionTo(['combustible_ver', 'combustible_crear']);
+    $this->actingAs($user)->postJson('/combustible/cargas', array_replace($this->input, ['Litros' => '27000']))
+        ->assertUnprocessable()->assertJsonValidationErrors('Litros');
+    expect($this->db->table('tblcargascombustible')->count())->toBe(0);
+});
+
+it('carries the list filters through the edit screen back to the edited row', function () {
+    $this->seed(CombustiblePermissionSeeder::class);
+    $user = User::factory()->create();
+    $user->givePermissionTo(['combustible_ver', 'combustible_crear', 'combustible_editar']);
+    $row = $this->service->create($this->input, $this->actor);
+    $query = ['desde' => '2026-02-01', 'hasta' => '2026-02-28', 'Turno' => 'PM', 'page' => '1'];
+    $this->actingAs($user)->get('/combustible?'.http_build_query($query))
+        ->assertOk()->assertSee('/combustible/cargas/'.$row->IdCarga.'/editar?desde=2026-02-01', false);
+    $this->get('/combustible/cargas/'.$row->IdCarga.'/editar?'.http_build_query($query))
+        ->assertOk()->assertSee('desde=2026-02-01&amp;hasta=2026-02-28&amp;Turno=PM&amp;page=1#carga-'.$row->IdCarga, false);
+});

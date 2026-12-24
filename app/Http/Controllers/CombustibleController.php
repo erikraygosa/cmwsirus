@@ -99,7 +99,7 @@ class CombustibleController extends Controller
 
     public function quote(Request $request)
     {
-        $input = $request->validate(['FechaCarga' => ['required', 'date_format:Y-m-d'], 'Litros' => $this->litres()]);
+        $input = $request->validate(['FechaCarga' => ['required', 'date_format:Y-m-d'], 'Litros' => $this->litres()], $this->litresMessages());
         $price = $this->fuel->price($this->fuel->database->connection(), $input['FechaCarga']);
 
         return response()->json(['FechaPrecio' => $price->Fecha, 'PrecioLitro' => Decimal::normalize((string) $price->Costo),
@@ -245,12 +245,17 @@ class CombustibleController extends Controller
             'Km' => ['nullable', 'integer', 'min:0', 'max:4294967295'],
             'Litros' => $this->litres(), 'Observaciones' => ['nullable', 'string', 'max:255', $this->latin1()],
             ...($editing ? ['Operacion' => ['required', 'uuid'], 'Version' => ['required', 'size:64']] : ['TokenRegistro' => ['required', 'uuid']]),
-        ]);
+        ], $this->litresMessages());
     }
 
     private function litres(): array
     {
-        return ['required', 'regex:/^\d{1,8}(\.\d{1,3})?$/', 'numeric', 'gt:0', 'max:99999999.999'];
+        return ['required', 'regex:/^\d{1,8}(\.\d{1,3})?$/', 'numeric', 'gt:0', 'max:'.config('combustible.max_litros')];
+    }
+
+    private function litresMessages(): array
+    {
+        return ['Litros.max' => 'Una carga no puede exceder '.config('combustible.max_litros').' litros. Revise el punto decimal.'];
     }
 
     private function latin1(): \Closure

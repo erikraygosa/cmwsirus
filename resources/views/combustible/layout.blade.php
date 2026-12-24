@@ -5,7 +5,7 @@
 @stop
 @section('content')
 <nav class="mb-3" aria-label="Combustible">
-<a class="btn btn-outline-secondary" href="{{ route('combustible.index') }}">Consulta</a>
+<a class="btn btn-outline-secondary" href="{{ route('combustible.index', request()->only(['desde', 'hasta', 'tipo_fecha', 'IdUnidad', 'Turno', 'Estatus', 'page'])) }}">Consulta</a>
 @can('combustible_crear')<a class="btn btn-primary" href="{{ route('combustible.create') }}">Capturar</a>@endcan
 @can('combustible_precios')<a class="btn btn-outline-primary" href="{{ route('combustible.prices') }}">Precios de diésel</a>@endcan
 @can('combustible_auditoria')<a class="btn btn-outline-secondary" href="{{ route('combustible.audit') }}">Auditoría</a>@endcan

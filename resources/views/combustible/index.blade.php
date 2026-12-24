@@ -1,4 +1,7 @@
 @extends('combustible.layout')
+@push('css')
+<style>tr:target > td{background:#fff3cd}</style>
+@endpush
 @section('fuel_content')
 <details class="mb-3"><summary>Recuperar un envío pendiente</summary>
 <p>Use el identificador del envío original. Se exige el mismo usuario y permiso de la acción. Si hubo cambios externos, será necesaria una conciliación; no se sobrescribirán.</p>
@@ -19,10 +22,10 @@
 <div class="alert alert-info">Totales de las cargas activas filtradas: <strong>{{ number_format((float)$totals['Litros'], 2, '.', ',') }} litros</strong></div>
 <div class="card table-responsive"><table class="table table-striped"><thead><tr><th>Folio</th><th>Ticket</th><th>Carga</th><th>Trabajo</th><th>Turno</th><th>Unidad</th><th>Km</th><th>Litros</th><th>Precio (fecha)</th><th>Importe</th><th>Estatus</th><th>Acciones</th></tr></thead><tbody>
 @forelse($rows as $row)
-<tr class="{{ $row->Estatus==='C'?'table-secondary':'' }}"><td>{{ $row->IdCarga }}</td><td>{{ $row->NumeroTicket??'—' }}</td><td>{{ $row->FechaCarga }}</td><td>{{ $row->FechaTrabajo }}</td><td>{{ $row->Turno }}</td><td>{{ $row->Unidad }}</td><td>{{ $row->Km??'—' }}</td><td>{{ $row->Litros }}</td><td>{{ $row->PrecioLitro }} ({{ $row->FechaPrecio }})</td><td>{{ $row->Importe }}</td><td><strong>{{ $row->Estatus==='A'?'ACTIVA':'CANCELADA' }}</strong>@if($row->Estatus==='C')<p>{{ $row->MotivoCancelacion }}</p>@endif</td>
+<tr id="carga-{{ $row->IdCarga }}" class="{{ $row->Estatus==='C'?'table-secondary':'' }}"><td>{{ $row->IdCarga }}</td><td>{{ $row->NumeroTicket??'—' }}</td><td>{{ $row->FechaCarga }}</td><td>{{ $row->FechaTrabajo }}</td><td>{{ $row->Turno }}</td><td>{{ $row->Unidad }}</td><td>{{ $row->Km??'—' }}</td><td>{{ $row->Litros }}</td><td>{{ $row->PrecioLitro }} ({{ $row->FechaPrecio }})</td><td>{{ $row->Importe }}</td><td><strong>{{ $row->Estatus==='A'?'ACTIVA':'CANCELADA' }}</strong>@if($row->Estatus==='C')<p>{{ $row->MotivoCancelacion }}</p>@endif</td>
 <td>
 @if($row->Estatus==='A')
-@can('combustible_editar')<a href="{{ route('combustible.edit',$row->IdCarga) }}">Editar</a>@endcan
+@can('combustible_editar')<a href="{{ route('combustible.edit',['id'=>$row->IdCarga, ...request()->query()]) }}">Editar</a>@endcan
 @can('combustible_cancelar')
 <details><summary>Cancelar</summary><form method="post" action="{{ route('combustible.cancel',$row->IdCarga) }}" data-fuel-mutation data-confirm="¿Cancelar esta carga? No se eliminará su historial.">
 @csrf<input type="hidden" name="Operacion" value="{{ (string) Illuminate\Support\Str::uuid() }}"><input type="hidden" name="Version" value="{{ app(App\Services\Combustible\FuelService::class)->version($row) }}">
