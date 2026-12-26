@@ -5,6 +5,11 @@
 
     RewriteEngine On
 
+    # Por http las cookies (secure) se descartan y el login da 419. Se mira la cabecera de
+    # Cloudflare porque al origen puede llegarle http aunque el visitante use https.
+    RewriteCond %{HTTP:X-Forwarded-Proto} =http
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
