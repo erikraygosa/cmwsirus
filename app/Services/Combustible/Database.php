@@ -41,8 +41,8 @@ class Database
         // versión cubren todos los invariantes sin bloquear tablas completas. LOCK TABLES en MyISAM
         // serializa lecturas y escrituras de todos los clientes mientras el bloqueo está activo;
         // con varias tablas bloqueadas a la vez, un único request largo bloquea el módulo entero.
-        // El journal de escritura anticipada y las restricciones de unicidad garantizan idempotencia,
-        // detección de conflictos y recuperación sin esa serialización.
+        // El token único y las escrituras condicionales garantizan idempotencia,
+        // y detección de conflictos sin esa serialización.
         $db = $this->connection();
         $mysql = $db->getDriverName() !== 'sqlite';
         // Impide que Laravel reintente sentencias en una sesión nueva si se pierde la conexión.

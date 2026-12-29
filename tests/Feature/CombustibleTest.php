@@ -3,7 +3,6 @@
 use App\Models\User;
 use App\Services\Combustible\Decimal;
 use App\Services\Combustible\FuelService;
-use App\Services\Combustible\Journal;
 use App\Services\Combustible\Reports;
 use Database\Seeders\CombustiblePermissionSeeder;
 use Illuminate\Support\Facades\DB;
@@ -46,9 +45,7 @@ it('captures ticket text with optional kilometres and retries without another ch
     expect($this->db->table('tblcargascombustible')->count())->toBe(1)
         ->and($row->NumeroTicket)->toBe('000123')
         ->and($row->Km === null ? null : (int) $row->Km)->toBe($km);
-    $intent = app(Journal::class)->read($this->db, $input['TokenRegistro']);
-    expect($intent['entries'][0]['after']['NumeroTicket'])->toBe('000123')
-        ->and($intent['entries'][0]['after']['Km'])->toBe($km);
+    expect($this->db->table('tblexcepciones')->count())->toBe(0);
 })->with(['omitido' => [null], 'cero' => [0], 'lectura' => [125678]]);
 
 it('validates the required ticket and optional unsigned whole kilometres', function () {
@@ -185,7 +182,7 @@ it('preserves historical price for work date turn and notes edits and recalculat
     $edit = array_replace($edit, ['Litros' => '40', 'Operacion' => (string) Str::uuid(), 'Version' => $this->service->version($changed)]);
     $this->service->edit($row->IdCarga, $edit, $this->actor);
     expect(Decimal::normalize((string) $this->db->table('tblcargascombustible')->value('Importe'), 2))->toBe('1200.00');
-    expect(fn () => $this->service->edit($row->IdCarga, array_replace($edit, ['Operacion' => (string) Str::uuid()]), $this->actor))->toThrow(ValidationException::class);
+    expect(fn () => $this->service->edit($row->IdCarga, array_replace($edit, ['Litros' => '41', 'Operacion' => (string) Str::uuid()]), $this->actor))->toThrow(ValidationException::class);
 });
 
 it('registers a daily notice per stable user id and marks omission or update', function () {
@@ -235,31 +232,6 @@ it('preserves or inherits discounts and never deletes intermediate or used price
     expect(fn () => $this->service->deletePrice($last->Fecha, ['Operacion' => (string) Str::uuid(), 'Version' => $this->service->version($last)], $this->actor))->toThrow(ValidationException::class);
 });
 
-it('stores complete correlated latin1-safe audit fragments below 256 bytes', function () {
-    $this->service->create($this->input, $this->actor);
-    $journal = app(Journal::class);
-    $intent = $journal->read($this->db, $this->input['TokenRegistro']);
-    expect($intent['actor'])->toBe($this->actor)->and($journal->done($this->db, $this->input['TokenRegistro']))->toBeTrue();
-    foreach ($this->db->table('tblexcepciones')->get() as $row) {
-        expect(strlen($row->Datos))->toBeLessThanOrEqual(255)
-            ->and(mb_strlen($row->Usuario))->toBeLessThanOrEqual(30)
-            ->and(preg_match('/[^\x00-\x7f]/', $row->Datos))->toBe(0);
-    }
-});
-
-it('recovers a creation after final audit failure without a second insert', function () {
-    $real = app(Journal::class);
-    $broken = Mockery::mock(Journal::class)->makePartial();
-    $broken->shouldReceive('finish')->once()->andThrow(new RuntimeException('Auditoría no disponible'));
-    $service = new FuelService(app(\App\Services\Combustible\Database::class), $broken);
-    expect(fn () => $service->create($this->input, $this->actor))->toThrow(RuntimeException::class);
-    expect($this->db->table('tblcargascombustible')->count())->toBe(1)
-        ->and($real->done($this->db, $this->input['TokenRegistro']))->toBeFalse();
-    $this->service->create($this->input, $this->actor);
-    expect($this->db->table('tblcargascombustible')->count())->toBe(1)
-        ->and($real->done($this->db, $this->input['TokenRegistro']))->toBeTrue();
-});
-
 it('filters totals beyond the page and exports valid xlsx without formulas', function () {
     for ($i = 1; $i <= 27; $i++) {
         $this->service->create(array_replace($this->input, ['Litros' => (string) $i, 'Observaciones' => '=1+1', 'TokenRegistro' => (string) Str::uuid()]), $this->actor);
@@ -305,7 +277,7 @@ it('renders capture prices confirmations audit and functional exports for author
     $this->get('/combustible/cargas/'.$id.'/editar')->assertOk()->assertSee('Precio histórico');
     $this->get('/combustible/precios')->assertOk();
     $this->get('/combustible/precios/revisar?Fecha=2026-02-01&Costo=30')->assertOk()->assertSee('1 cargas activas');
-    $this->get('/combustible/auditoria')->assertOk()->assertSee('CREAR');
+    $this->get('/combustible/auditoria')->assertOk()->assertSee('Modificaciones de combustible');
     $this->get('/combustible/exportar/pdf?desde=2026-02-01&hasta=2026-02-28')->assertOk()->assertHeader('content-type', 'application/pdf');
     $this->get('/combustible/exportar/xlsx?desde=2026-02-01&hasta=2026-02-28')->assertOk()->assertDownload('combustible.xlsx');
 });
@@ -330,57 +302,6 @@ it('rejects forged and stale price confirmations and checks validation at endpoi
     $this->postJson('/combustible/precios', $args)->assertOk();
     $this->postJson('/combustible/precios', $args)->assertOk();
     expect(Decimal::normalize((string) $this->db->table('tblcargascombustible')->value('PrecioLitro')))->toBe('30.000');
-});
-
-it('recovers an incomplete intent after time advances without mutating twice', function () {
-    $broken = new class extends Journal
-    {
-        public function write(\Illuminate\Database\Connection $db, string $id, string $action, array $data, array $actor): void
-        {
-            $chunks = str_split(json_encode($data, JSON_THROW_ON_ERROR), 170);
-            $db->table('tblexcepciones')->insert(['Fecha' => now()->format('Y-m-d H:i:s'), 'Usuario' => 'Prueba', 'Modulo' => 'combustible',
-                'Excepcion' => $action, 'Datos' => $id.'|P|1/'.count($chunks).'|'.$chunks[0]]);
-            throw new RuntimeException('Falla tras primer fragmento');
-        }
-    };
-    $service = new FuelService(app(\App\Services\Combustible\Database::class), $broken);
-    expect(fn () => $service->create($this->input, $this->actor))->toThrow(RuntimeException::class);
-    expect($this->db->table('tblcargascombustible')->count())->toBe(0);
-    $this->travel(10)->minutes();
-    $this->service->create($this->input, $this->actor);
-    expect($this->db->table('tblcargascombustible')->count())->toBe(1);
-});
-
-it('resumes a partial recalculation and refuses overwriting external changes', function () {
-    $row = $this->service->create($this->input, $this->actor);
-    $args = ['Fecha' => '2026-02-01', 'Costo' => '30', 'Recalcular' => 'si', 'Operacion' => (string) Str::uuid(),
-        'Version' => $this->service->version($this->service->priceState($this->db, '2026-02-01'))];
-    $journal = new class extends Journal
-    {
-        private int $finishes = 0;
-
-        public function finish(\Illuminate\Database\Connection $db, string $id, string $action, array $actor): void
-        {
-            if (++$this->finishes === 2) {
-                throw new RuntimeException('Auditoría falló después de escribir una carga');
-            }
-            parent::finish($db, $id, $action, $actor);
-        }
-    };
-    $service = new FuelService(app(\App\Services\Combustible\Database::class), $journal);
-    expect(fn () => $service->savePrice($args, $this->actor))->toThrow(RuntimeException::class);
-    $this->service->savePrice($args, $this->actor);
-    expect(Decimal::normalize((string) $this->db->table('tblcargascombustible')->value('PrecioLitro')))->toBe('30.000');
-
-    $new = $this->input;
-    $new['TokenRegistro'] = (string) Str::uuid();
-    $new['Litros'] = '30';
-    $broken = Mockery::mock(Journal::class)->makePartial();
-    $broken->shouldReceive('finish')->once()->andThrow(new RuntimeException('Error tras escritura'));
-    $partial = new FuelService(app(\App\Services\Combustible\Database::class), $broken);
-    expect(fn () => $partial->create($new, $this->actor))->toThrow(RuntimeException::class);
-    $this->db->table('tblcargascombustible')->where('TokenRegistro', $new['TokenRegistro'])->update(['Observaciones' => 'Cambio externo']);
-    expect(fn () => $this->service->create($new, $this->actor))->toThrow(RuntimeException::class);
 });
 
 it('excludes cancelled rows from filtered totals even when the report includes them', function () {
@@ -423,45 +344,6 @@ it('serializes real concurrent MyISAM captures and daily notices', function () {
     $results = $run('notice', array_fill(0, 4, []));
     expect(count(array_filter($results, fn ($r) => $r['ok'] === true)))->toBe(1)
         ->and($this->db->table('tblavisospreciodiesel')->count())->toBe(1);
-});
-
-it('recovers from the original stored plan only for its owner with the required permission', function () {
-    $this->seed(CombustiblePermissionSeeder::class);
-    $user = User::factory()->create();
-    $user->givePermissionTo(['combustible_ver', 'combustible_crear']);
-    $actor = $this->service->actor($user);
-    $broken = Mockery::mock(Journal::class)->makePartial();
-    $broken->shouldReceive('finish')->once()->andThrow(new RuntimeException('Error de auditoría'));
-    $service = new FuelService(app(\App\Services\Combustible\Database::class), $broken);
-    expect(fn () => $service->create($this->input, $actor))->toThrow(RuntimeException::class);
-    $other = User::factory()->create();
-    $other->givePermissionTo(['combustible_ver', 'combustible_crear']);
-    $this->actingAs($other)->postJson('/combustible/operaciones/reintentar', ['Operacion' => $this->input['TokenRegistro']])->assertForbidden();
-    $user->revokePermissionTo('combustible_crear');
-    $this->actingAs($user)->postJson('/combustible/operaciones/reintentar', ['Operacion' => $this->input['TokenRegistro']])->assertForbidden();
-    $user->givePermissionTo('combustible_crear');
-    $this->postJson('/combustible/operaciones/reintentar', ['Operacion' => $this->input['TokenRegistro']])->assertOk();
-    expect($this->db->table('tblcargascombustible')->count())->toBe(1);
-});
-
-it('revalidates active references before applying a pending insertion', function () {
-    $journal = new class extends Journal
-    {
-        private int $writes = 0;
-
-        public function write(\Illuminate\Database\Connection $db, string $id, string $action, array $data, array $actor): void
-        {
-            if (++$this->writes === 2) {
-                throw new RuntimeException('Falla antes de insertar');
-            }
-            parent::write($db, $id, $action, $data, $actor);
-        }
-    };
-    $service = new FuelService(app(\App\Services\Combustible\Database::class), $journal);
-    expect(fn () => $service->create($this->input, $this->actor))->toThrow(RuntimeException::class);
-    $this->db->table('catunidades')->where('IdUnidad', 1)->update(['Estatus' => 'I']);
-    expect(fn () => $this->service->create($this->input, $this->actor))->toThrow(ValidationException::class);
-    expect($this->db->table('tblcargascombustible')->count())->toBe(0);
 });
 
 it('uses zero only without price history and preserves an undefined stored discount', function () {
@@ -544,33 +426,6 @@ it('conditional update ensures only one of two concurrent writes on the same row
     }
 });
 
-it('revalidates pending deletion when newer prices or cancelled references appear', function (string $dependency) {
-    $last = $this->db->table('tblcostos')->where('Fecha', '2026-02-01')->first();
-    $args = ['Operacion' => (string) Str::uuid(), 'Version' => $this->service->version($last)];
-    $journal = new class extends Journal
-    {
-        private int $writes = 0;
-
-        public function write(\Illuminate\Database\Connection $db, string $id, string $action, array $data, array $actor): void
-        {
-            if (++$this->writes === 2) {
-                throw new RuntimeException('Falla antes de eliminar');
-            }
-            parent::write($db, $id, $action, $data, $actor);
-        }
-    };
-    $service = new FuelService(app(\App\Services\Combustible\Database::class), $journal);
-    expect(fn () => $service->deletePrice($last->Fecha, $args, $this->actor))->toThrow(RuntimeException::class);
-    if ($dependency === 'newer') {
-        $this->db->table('tblcostos')->insert(['IdCosto' => 2, 'Fecha' => '2026-03-01', 'Costo' => '30', 'PorcDto' => 0]);
-    } else {
-        $row = $this->service->create($this->input, $this->actor);
-        $this->service->cancel($row->IdCarga, ['Operacion' => (string) Str::uuid(), 'Version' => $this->service->version($row), 'MotivoCancelacion' => 'Error'], $this->actor);
-    }
-    expect(fn () => $this->service->deletePrice($last->Fecha, $args, $this->actor))->toThrow(ValidationException::class);
-    expect($this->db->table('tblcostos')->where('IdCosto', 2)->where('Fecha', $last->Fecha)->exists())->toBeTrue();
-})->with(['newer', 'cancelled']);
-
 it('renders fuel screens without blocking CDN assets and keeps other modules configuration unchanged', function () {
     $this->seed(CombustiblePermissionSeeder::class);
     $user = User::factory()->create();
@@ -590,26 +445,11 @@ it('renders fuel screens without blocking CDN assets and keeps other modules con
         ->assertDontSee('Buscar unidad activa')->assertDontSee('id="unit-search"', false);
 });
 
-it('reads audit fragments in a batch rather than rescanning per operation', function () {
-    $this->seed(CombustiblePermissionSeeder::class);
-    $user = User::factory()->create();
-    $user->givePermissionTo(['combustible_ver', 'combustible_auditoria']);
-    for ($i = 1; $i <= 4; $i++) {
-        $this->service->create(array_replace($this->input, ['Litros' => (string) $i, 'TokenRegistro' => (string) Str::uuid()]), $this->actor);
-    }
-    $this->db->enableQueryLog();
-    $this->db->flushQueryLog();
-    $this->actingAs($user)->get('/combustible/auditoria')->assertOk()->assertSee('CREAR')->assertSee('COMPLETA')->assertSee($this->actor['name']);
-    $queries = collect($this->db->getQueryLog())->filter(fn ($q) => str_contains($q['query'], 'tblexcepciones'));
-    expect($queries->count())->toBe(2);
-    $this->db->disableQueryLog();
-});
-
 it('uses the daily unique key without requesting locks on operational tables', function () {
     $database = Mockery::mock(\App\Services\Combustible\Database::class);
     $database->shouldReceive('connection')->times(3)->andReturn($this->db);
     $database->shouldNotReceive('locked');
-    $fuel = new FuelService($database, app(Journal::class));
+    $fuel = new FuelService($database);
     expect($fuel->notice($this->actor))->toBeTrue()->and($fuel->notice($this->actor))->toBeFalse();
     $fuel->omitNotice($this->actor);
     expect($this->db->table('tblavisospreciodiesel')->value('Respuesta'))->toBe('OMITIDO');
@@ -625,16 +465,11 @@ it('keeps the original token and reports no new writes only when acquisition fai
             ->andThrow(new \App\Services\Combustible\LockUnavailable('No se adquirieron los bloqueos.'));
         $this->app->instance(\App\Services\Combustible\Database::class, $database);
     } else {
-        $journal = new class extends Journal
-        {
-            public function write(\Illuminate\Database\Connection $db, string $id, string $action, array $data, array $actor): void
-            {
-                $cause = new PDOException('Lock wait timeout exceeded');
-                $cause->errorInfo = ['HY000', 1205, 'Lock wait timeout exceeded'];
-                throw new \Illuminate\Database\QueryException('fuel_test', 'INSERT audit fragment', [], $cause);
-            }
-        };
-        $this->app->instance(Journal::class, $journal);
+        $cause = new PDOException('Lock wait timeout exceeded');
+        $cause->errorInfo = ['HY000', 1205, 'Lock wait timeout exceeded'];
+        $database = Mockery::mock(\App\Services\Combustible\Database::class);
+        $database->shouldReceive('locked')->once()->andThrow(new \Illuminate\Database\QueryException('fuel_test', 'insert', [], $cause));
+        $this->app->instance(\App\Services\Combustible\Database::class, $database);
     }
     $response = $this->actingAs($user)->postJson('/combustible/cargas', $this->input)
         ->assertStatus(503)->assertJsonPath('operacion', $this->input['TokenRegistro']);
@@ -644,7 +479,7 @@ it('keeps the original token and reports no new writes only when acquisition fai
         $response->assertSee('Puede existir una escritura parcial.')->assertDontSee('Este intento no inició escrituras.');
     }
     expect($this->db->table('tblcargascombustible')->count())->toBe(0)
-        ->and($this->db->table('tblexcepciones')->count())->toBe($acquisition ? 0 : 1);
+        ->and($this->db->table('tblexcepciones')->count())->toBe(0);
 })->with([true, false]);
 
 it('shows a controlled unavailable response when MySQL metadata waits expire', function () {
@@ -683,4 +518,42 @@ it('carries the list filters through the edit screen back to the edited row', fu
         ->assertOk()->assertSee('/combustible/cargas/'.$row->IdCarga.'/editar?desde=2026-02-01', false);
     $this->get('/combustible/cargas/'.$row->IdCarga.'/editar?'.http_build_query($query))
         ->assertOk()->assertSee('desde=2026-02-01&amp;hasta=2026-02-28&amp;Turno=PM&amp;page=1#carga-'.$row->IdCarga, false);
+});
+
+it('records nothing on capture and one readable row per modification without reading the log', function () {
+    $this->seed(CombustiblePermissionSeeder::class);
+    $user = User::factory()->create(['name' => 'Favio']);
+    $user->givePermissionTo(['combustible_ver', 'combustible_auditoria']);
+    $favio = $this->service->actor($user);
+    $this->db->enableQueryLog();
+    $row = $this->service->create($this->input, $favio);
+    expect(collect($this->db->getQueryLog())->filter(fn ($q) => str_contains($q['query'], 'tblexcepciones')))->toBeEmpty();
+
+    $edit = array_replace($this->input, ['Litros' => '40', 'Operacion' => (string) Str::uuid(), 'Version' => $this->service->version($row)]);
+    unset($edit['TokenRegistro']);
+    $this->service->edit($row->IdCarga, $edit, $favio);
+    $this->service->edit($row->IdCarga, $edit, $favio); // reintento del mismo envío
+    $log = $this->db->table('tblexcepciones')->get();
+    expect($log)->toHaveCount(1)
+        ->and($log[0]->Usuario)->toBe('Favio')
+        ->and($log[0]->Excepcion)->toBe('EDITAR')
+        ->and($log[0]->Datos)->toContain('Carga '.$row->IdCarga.' 001 |', 'Litros: 80.001 > 40.000');
+
+    $changed = $this->db->table('tblcargascombustible')->first();
+    $this->service->cancel($row->IdCarga, ['Operacion' => (string) Str::uuid(), 'Version' => $this->service->version($changed), 'MotivoCancelacion' => 'Duplicada'], $favio);
+    $this->actingAs($user)->get('/combustible/auditoria?folio='.$row->IdCarga)->assertOk()
+        ->assertSee('Favio')->assertSee('EDITAR')->assertSee('Duplicada');
+});
+
+it('splits long modification notes into rows that fit the column', function () {
+    $row = $this->service->create($this->input, $this->actor);
+    $edit = array_replace($this->input, [
+        'Observaciones' => str_repeat('ñ', 200), 'NumeroTicket' => str_repeat('9', 50), 'Litros' => '40', 'Km' => 123456,
+        'FechaTrabajo' => '2026-02-02', 'Turno' => 'AM', 'Operacion' => (string) Str::uuid(), 'Version' => $this->service->version($row),
+    ]);
+    unset($edit['TokenRegistro']);
+    $this->service->edit($row->IdCarga, $edit, $this->actor);
+    $log = $this->db->table('tblexcepciones')->pluck('Datos');
+    expect($log->count())->toBeGreaterThan(1)
+        ->and($log->every(fn ($d) => mb_strlen($d) <= 255 && str_starts_with($d, 'Carga '.$row->IdCarga)))->toBeTrue();
 });

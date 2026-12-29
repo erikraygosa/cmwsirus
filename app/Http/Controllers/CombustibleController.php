@@ -47,7 +47,7 @@ class CombustibleController extends Controller
         return $this->mutate($request, function () use ($request, $input) {
             $row = $this->fuel->create($input, $this->fuel->actor($request->user()));
 
-            return 'Carga #'.$row->IdCarga.' confirmada ('.($row->Estatus === 'A' ? 'ACTIVA' : 'CANCELADA').'); auditoría completa. Este token no genera otra captura.';
+            return 'Carga #'.$row->IdCarga.' guardada ('.($row->Estatus === 'A' ? 'ACTIVA' : 'CANCELADA').').';
         });
     }
 
@@ -58,7 +58,7 @@ class CombustibleController extends Controller
         return $this->mutate($request, function () use ($request, $id, $input) {
             $this->fuel->edit($id, $input, $this->fuel->actor($request->user()));
 
-            return 'Carga actualizada; auditoría completa.';
+            return 'Carga actualizada.';
         });
     }
 
@@ -70,18 +70,7 @@ class CombustibleController extends Controller
         return $this->mutate($request, function () use ($request, $id, $input) {
             $this->fuel->cancel($id, $input, $this->fuel->actor($request->user()));
 
-            return 'Carga cancelada; auditoría completa.';
-        });
-    }
-
-    public function resume(Request $request)
-    {
-        $input = $request->validate(['Operacion' => ['required', 'uuid']]);
-
-        return $this->mutate($request, function () use ($request, $input) {
-            $this->fuel->resume($input['Operacion'], $this->fuel->actor($request->user()));
-
-            return 'Operación recuperada o previamente completada; auditoría confirmada.';
+            return 'Carga cancelada.';
         });
     }
 
@@ -135,8 +124,7 @@ class CombustibleController extends Controller
             throw ValidationException::withMessages(['Confirmacion' => 'La confirmación no es válida. Revise nuevamente el precio.']);
         }
         abort_unless($confirmed['user'] === (string) $request->user()->getAuthIdentifier(), 403);
-        // Una operación ya iniciada debe poder recuperarse aun después del vencimiento.
-        if ($confirmed['expires'] < time() && ! app(\App\Services\Combustible\Journal::class)->read($this->fuel->database->connection(), $input['Operacion'])) {
+        if ($confirmed['expires'] < time()) {
             throw ValidationException::withMessages(['Confirmacion' => 'La confirmación venció. Revise nuevamente el precio.']);
         }
         $data = ['Fecha' => $confirmed['Fecha'], 'Costo' => $confirmed['Costo'], 'Version' => $confirmed['Version'],
@@ -145,7 +133,7 @@ class CombustibleController extends Controller
         return $this->mutate($request, function () use ($request, $data) {
             $this->fuel->savePrice($data, $this->fuel->actor($request->user()));
 
-            return 'Precio guardado; cambios y auditoría completos.';
+            return 'Precio guardado.';
         });
     }
 
@@ -157,7 +145,7 @@ class CombustibleController extends Controller
         return $this->mutate($request, function () use ($request, $date, $input) {
             $this->fuel->deletePrice($date, $input, $this->fuel->actor($request->user()));
 
-            return 'Último precio eliminado; auditoría completa.';
+            return 'Último precio eliminado.';
         });
     }
 
@@ -175,35 +163,12 @@ class CombustibleController extends Controller
 
     public function audit(Request $request)
     {
-        $input = $request->validate(['operacion' => ['nullable', 'regex:/^[a-f0-9-]{32,36}$/']]);
-        $db = $this->fuel->database->connection();
-        $journal = app(\App\Services\Combustible\Journal::class);
-        $rows = $db->table('tblexcepciones')->where('Modulo', 'combustible')
-            ->where('Datos', 'like', str_repeat('_', 36).'|BEGIN|%')
-            ->when($input['operacion'] ?? '', fn ($q, $id) => $q->where('Datos', 'like', $id.'|BEGIN|%'))
-            ->orderByDesc('Fecha')->orderBy('Datos')->simplePaginate(25)->withQueryString();
-        $ids = $rows->getCollection()->map(fn ($row) => explode('|', $row->Datos, 2)[0]);
-        $fragments = $ids->isEmpty() ? collect() : $db->table('tblexcepciones')->where('Modulo', 'combustible')
-            ->where(function ($query) use ($ids) {
-                foreach ($ids as $id) {
-                    $query->orWhere('Datos', 'like', $id.'|P|%')->orWhere('Datos', $id.'|OK');
-                }
-            })->pluck('Datos')->groupBy(fn ($data) => explode('|', $data, 2)[0]);
-        $rows->through(function ($row) use ($fragments, $journal) {
-            $id = explode('|', $row->Datos, 2)[0];
-            $diagnostic = null;
-            try {
-                $intent = $journal->decode($fragments->get($id, collect())->filter(fn ($data) => str_starts_with($data, $id.'|P|'))->all(), $id);
-            } catch (\Throwable $e) {
-                $intent = null;
-                $diagnostic = 'Los fragmentos no son consistentes. Solicite conciliación sin modificar la auditoría.';
-            }
-
-            return (object) ['id' => $id, 'Fecha' => $row->Fecha, 'action' => $row->Excepcion,
-                'actor' => $intent['actor'] ?? ['id' => '?', 'name' => $row->Usuario],
-                'complete' => $fragments->get($id, collect())->contains($id.'|OK'), 'entries' => $intent['entries'] ?? [],
-                'diagnostic' => $diagnostic ?? ($intent === null ? 'El plan está incompleto. Conserve el formulario original para reintentar.' : null)];
-        });
+        $input = $request->validate(['folio' => ['nullable', 'integer', 'min:1']]);
+        $rows = $this->fuel->database->connection()->table('tblexcepciones')->where('Modulo', 'combustible')
+            // Oculta los fragmentos técnicos de la bitácora anterior.
+            ->where('Datos', 'not like', '%|P|%')->where('Datos', 'not like', '%|OK')->where('Datos', 'not like', '%|BEGIN|%')
+            ->when($input['folio'] ?? null, fn ($q, $folio) => $q->where('Datos', 'like', 'Carga '.$folio.' %'))
+            ->orderByDesc('Fecha')->simplePaginate(25)->withQueryString();
 
         return view('combustible.audit', compact('rows'));
     }
@@ -285,7 +250,7 @@ class CombustibleController extends Controller
         } catch (\Throwable $e) {
             report($e);
 
-            return response()->json(['message' => 'No se confirmó la operación completa. Puede existir una escritura parcial. Conserve los datos y reintente el mismo envío; si persiste, solicite conciliación en auditoría.',
+            return response()->json(['message' => 'No se confirmó la operación completa. Puede existir una escritura parcial. Conserve los datos y reintente el mismo envío; si persiste, revise en la consulta si quedó guardado.',
                 'operacion' => $request->input('Operacion', $request->input('TokenRegistro'))], 503);
         }
     }

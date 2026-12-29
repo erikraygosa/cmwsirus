@@ -3,9 +3,6 @@
 <style>tr:target > td{background:#fff3cd}</style>
 @endpush
 @section('fuel_content')
-<details class="mb-3"><summary>Recuperar un envío pendiente</summary>
-<p>Use el identificador del envío original. Se exige el mismo usuario y permiso de la acción. Si hubo cambios externos, será necesaria una conciliación; no se sobrescribirán.</p>
-<form method="post" action="{{ route('combustible.resume') }}" data-fuel-mutation>@csrf<label>Identificador de operación<input class="form-control" name="Operacion" required maxlength="36"></label> <button type="submit" class="btn btn-outline-primary">Reintentar operación original</button></form></details>
 <form class="card card-body" method="get">
 <div class="row">
 <div class="col-md-2"><label for="desde">Desde</label><input id="desde" name="desde" type="date" class="form-control" value="{{ $filters['desde'] }}" required></div>
