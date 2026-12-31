@@ -14,6 +14,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\resetController;
 use App\Http\Controllers\ImagenController;
 use App\Http\Controllers\ExpedienteController;
+use App\Http\Controllers\AccesoDelphiController;
 
 /* ================= Raíz / Login (pública) ================= */
 Route::get('/', function () {
@@ -23,6 +24,10 @@ Route::get('/', function () {
 Route::get('/csrf-token', function () {
     return response()->json(['token' => csrf_token()]);
 });
+
+/* Liga de acceso desde Delphi: el token sustituye a la contraseña. */
+Route::get('/acceso/{token}', [AccesoDelphiController::class, 'entrar'])
+    ->middleware('throttle:30,1')->name('acceso.delphi');
 
 Route::get('/horariodia/tv', [HorarioDiaController::class, 'tv'])->name('horario.tv');
 
@@ -47,6 +52,10 @@ Route::middleware([
         ->middleware('can:accidentes')->name('accidentes.generarpdf');
 
     Route::resource('users',    UserController::class)      ->middleware('can:adminusers')->names('users');
+    Route::middleware('can:adminusers')->group(function () {
+        Route::post('/users/{user}/acceso-delphi', [AccesoDelphiController::class, 'generar'])->name('users.delphi.generar');
+        Route::delete('/users/{user}/acceso-delphi', [AccesoDelphiController::class, 'quitar'])->name('users.delphi.quitar');
+    });
     Route::resource('roles',    RoleController::class)      ->middleware('can:adminusers')->names('roles');
     Route::resource('permisos', PermissionController::class)->middleware('can:adminusers')->names('permisos')->only(['index','create','store','destroy']);
     Route::resource('accidentes', TblaccidenteController::class)->middleware('can:accidentes')->names('accidentes');

@@ -59,6 +59,8 @@
                                    class="form-control" placeholder="Repite la contraseña" required>
                         </div>
 
+                        @include('users.partials.usuario-delphi')
+
                         <div class="form-group mb-4">
                             <label class="font-weight-bold">Roles</label>
                             <div class="row">

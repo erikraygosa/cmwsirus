@@ -82,6 +82,8 @@
                                    class="form-control" placeholder="Repite la contraseña">
                         </div>
 
+                        @include('users.partials.usuario-delphi')
+
                         <div class="form-group mb-4">
                             <label class="font-weight-bold">Roles asignados</label>
                             <div class="row">
@@ -118,6 +120,38 @@
                     </form>
                 </div>
             </div>
+
+            @if($user->usuario_delphi)
+                <div class="card card-outline card-secondary">
+                    <div class="card-header">
+                        <h6 class="m-0"><i class="fas fa-link mr-1"></i> Acceso desde Delphi ({{ $user->usuario_delphi }})</h6>
+                    </div>
+                    <div class="card-body">
+                        @if(! $ligaPermitida)
+                            <p class="mb-0 text-muted">Las cuentas administradoras o con doble factor entran solo con contraseña.</p>
+                        @else
+                            @if($ligaDelphi)
+                                <input type="text" class="form-control mb-2" readonly value="{{ $ligaDelphi }}" onclick="this.select()">
+                                <p class="small text-muted">Quien tenga esta liga entra como {{ $user->name }}. No la compartas.</p>
+                            @else
+                                <p class="text-muted">Sin liga generada.</p>
+                            @endif
+                            <div class="d-flex" style="gap:.5rem;">
+                                <form action="{{ route('users.delphi.generar', $user->id) }}" method="POST">
+                                    @csrf
+                                    <button type="submit" class="btn btn-primary btn-sm">{{ $ligaDelphi ? 'Generar otra' : 'Generar acceso' }}</button>
+                                </form>
+                                @if($ligaDelphi)
+                                    <form action="{{ route('users.delphi.quitar', $user->id) }}" method="POST">
+                                        @csrf @method('DELETE')
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">Quitar acceso</button>
+                                    </form>
+                                @endif
+                            </div>
+                        @endif
+                    </div>
+                </div>
+            @endif
         </div>
     </div>
 
