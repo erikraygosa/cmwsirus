@@ -16,12 +16,17 @@ style="background-image: url('{{ asset('images/back2.png') }}');">
 
             <h2 class="text-2xl font-bold text-gray-800">Iniciar Sesión</h2>
         </div>
+        @if ($errors->any())
+            <div role="alert" class="mb-4 rounded-md border border-red-300 bg-red-100 px-3 py-2 text-sm font-medium text-red-700">
+                {{ $errors->first() === __('auth.failed') ? 'Correo o contraseña incorrectos. Verifica e intenta de nuevo.' : $errors->first() }}
+            </div>
+        @endif
         <form method="POST" action="{{ route('login') }}">
             @csrf
             <!-- Email -->
             <div class="mb-4">
                 <label for="email" class="block text-sm font-medium text-gray-700">Correo Electrónico</label>
-                <input id="email" name="email" type="email" required
+                <input id="email" name="email" type="email" value="{{ old('email') }}" required
                     class="mt-1 block w-full px-3 py-2 bg-white border border-gray-300 rounded-md text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                     placeholder="Ingresa tu correo">
             </div>

@@ -5,6 +5,7 @@
             <file>tests/Feature/CombustibleTest.php</file>
             <file>tests/Unit/CombustibleDatabaseTest.php</file>
             <file>tests/Feature/AccesoModulosTest.php</file>
+            <file>tests/Feature/LoginAvisoTest.php</file>
         </testsuite>
     </testsuites>
     <php>
