@@ -4,6 +4,7 @@
         <testsuite name="Combustible">
             <file>tests/Feature/CombustibleTest.php</file>
             <file>tests/Unit/CombustibleDatabaseTest.php</file>
+            <file>tests/Feature/AccesoModulosTest.php</file>
         </testsuite>
     </testsuites>
     <php>

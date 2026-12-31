@@ -14,6 +14,11 @@ class DashboardController extends Controller
     
     public function index()
     {
+        // Las cuentas que solo consultan combustible van directo a su módulo.
+        $user = auth()->user();
+        if ($user->can('combustible_ver') && ! $user->canAny(['accidentes', 'horararios', 'horarariosope'])) {
+            return redirect()->route('combustible.index');
+        }
 
         $fechadia = Carbon::now()->format('d-m-Y');
         $fecha = Carbon::now();

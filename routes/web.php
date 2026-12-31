@@ -44,32 +44,31 @@ Route::middleware([
     Route::resource('horariosope', HorarioOperadorController::class)->middleware('can:horarariosope')->names('horarariosope');
 
     Route::match(['get', 'post'], '/accidentes/generarpdf', [App\Http\Controllers\TblaccidenteController::class, 'generarpdf'])
-        ->name('accidentes.generarpdf');
+        ->middleware('can:accidentes')->name('accidentes.generarpdf');
 
     Route::resource('users',    UserController::class)      ->middleware('can:adminusers')->names('users');
     Route::resource('roles',    RoleController::class)      ->middleware('can:adminusers')->names('roles');
     Route::resource('permisos', PermissionController::class)->middleware('can:adminusers')->names('permisos')->only(['index','create','store','destroy']);
     Route::resource('accidentes', TblaccidenteController::class)->middleware('can:accidentes')->names('accidentes');
 
-    Route::match(['get', 'post'], '/accidentes/actualizarestado', [App\Http\Controllers\TblaccidenteController::class, 'cambiarEstado'])
-        ->name('accidentes.cambiarEstado');
+    Route::middleware('can:accidentes')->group(function () {
+        Route::match(['get', 'post'], '/accidentes/actualizarestado', [TblaccidenteController::class, 'cambiarEstado'])
+            ->name('accidentes.cambiarEstado');
+        Route::get('/registro/{id}/editar/{tipo?}', [TblaccidenteController::class, 'mostrar'])
+            ->name('registro.mostrar');
+        Route::post('/registro/{id}/actualizar/{tipo?}', [TblaccidenteController::class, 'actualizar'])
+            ->name('registro.actualizar');
+        Route::get('/accidentes/zonas/{idRuta}', [TblaccidenteController::class, 'getZonasPorRuta'])->name('accidentes.zonas');
+        Route::post('/imagenesAccidente', [accidenteImagenController::class, 'store'])
+            ->name('accidente.imagenStore');
+        Route::delete('/imagenesAccidente/{id}', [accidenteImagenController::class, 'destroy'])
+            ->name('accidente.imagenDelete');
+    });
 
-    Route::get('/registro/{id}/editar/{tipo?}', [TblaccidenteController::class, 'mostrar'])
-        ->name('registro.mostrar');
-    Route::post('/registro/{id}/actualizar/{tipo?}', [TblaccidenteController::class, 'actualizar'])
-        ->name('registro.actualizar');
-
-        Route::get('/accidentes/zonas/{idRuta}', [TblaccidenteController::class, 'getZonasPorRuta'])->name('accidentes.zonas');   
-
-    Route::post('update-record', [Horariocontroller::class, 'updateRecord'])->name('update-record');
-
-    Route::post('/imagenesAccidente', [App\Http\Controllers\accidenteImagenController::class, 'store'])
-        ->name('accidente.imagenStore');
-    Route::delete('/imagenesAccidente/{id}', [App\Http\Controllers\accidenteImagenController::class, 'destroy'])
-        ->name('accidente.imagenDelete');
+    Route::post('update-record', [Horariocontroller::class, 'updateRecord'])->middleware('can:horararios')->name('update-record');
 
     /* ---- MÓDULO IMÁGENES ---- */
-    Route::prefix('imagenes')->name('imagenes.')->group(function () {
+    Route::prefix('imagenes')->name('imagenes.')->middleware('can:horarariosope')->group(function () {
 
         Route::get('/', [ImagenController::class, 'index'])->name('index');
         Route::get('/create', [ImagenController::class, 'create'])->name('create');
