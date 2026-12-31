@@ -43,7 +43,7 @@ class AccesoDelphiController extends Controller
             return back()->with('error', 'Las cuentas administradoras o con doble factor entran solo con contraseña.');
         }
         if (! $this->acceso->generar($cuenta->usuario_delphi)) {
-            return back()->with('error', 'No se pudo guardar el token. Revisa que exista la columna TokenWeb en tblusuarios.');
+            return back()->with('error', 'No se pudo guardar el token. Revisa que exista la tabla tblusuariostoken.');
         }
 
         return back()->with('success', 'Acceso desde Delphi generado. La liga anterior ya no sirve.');

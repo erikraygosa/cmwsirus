@@ -14,7 +14,10 @@ beforeEach(function () {
     DB::purge('mysql2');
     Schema::connection('mysql2')->create('tblusuarios', function (Blueprint $t) {
         $t->string('Usuario', 30);
-        $t->string('TokenWeb', 64)->nullable();
+    });
+    Schema::connection('mysql2')->create('tblusuariostoken', function (Blueprint $t) {
+        $t->string('Usuario', 30)->primary();
+        $t->string('TokenWeb', 64)->unique();
     });
     DB::connection('mysql2')->table('tblusuarios')->insert([['Usuario' => 'caseta'], ['Usuario' => 'nocturno']]);
     Permission::query()->create(['name' => 'adminusers', 'guard_name' => 'web', 'description' => 'adminusers']);
@@ -106,4 +109,12 @@ it('does not allow two accounts to share a Delphi user', function () {
         ->put("/users/{$otra->id}", ['name' => $otra->name, 'email' => $otra->email, 'usuario_delphi' => 'caseta'])
         ->assertSessionHasErrors('usuario_delphi');
     expect(app(AccesoDelphi::class)->usuariosLibres($otra))->toBe(['nocturno']);
+});
+
+it('stops working when the user is deleted in Delphi', function () {
+    [, $token] = cuentaConLiga();
+    DB::connection('mysql2')->table('tblusuarios')->where('Usuario', 'caseta')->delete();
+
+    $this->get("/acceso/$token")->assertRedirect('/login');
+    $this->assertGuest();
 });

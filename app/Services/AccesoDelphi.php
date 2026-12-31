@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Liga fija para entrar a la web desde Delphi: el token vive en tblusuarios.TokenWeb (mysql2)
- * y la cuenta web que abre es la que tiene ese usuario en users.usuario_delphi.
+ * Liga fija para entrar a la web desde Delphi: el token vive en tblusuariostoken (mysql2),
+ * aparte de tblusuarios, y abre la cuenta que tiene ese usuario en users.usuario_delphi.
  */
 class AccesoDelphi
 {
@@ -55,7 +55,7 @@ class AccesoDelphi
     public function token(string $usuario): ?string
     {
         try {
-            return $this->tabla()->where('Usuario', $usuario)->value('TokenWeb') ?: null;
+            return $this->tokens()->where('Usuario', $usuario)->value('TokenWeb') ?: null;
         } catch (QueryException $e) {
             report($e);
 
@@ -67,8 +67,11 @@ class AccesoDelphi
     public function generar(string $usuario): bool
     {
         try {
-            return $this->tabla()->where('Usuario', $usuario)
-                ->update(['TokenWeb' => bin2hex(random_bytes(32))]) === 1;
+            if (! $this->tabla()->where('Usuario', $usuario)->exists()) {
+                return false;
+            }
+
+            return $this->tokens()->updateOrInsert(['Usuario' => $usuario], ['TokenWeb' => bin2hex(random_bytes(32))]);
         } catch (QueryException $e) {
             report($e);
 
@@ -83,7 +86,7 @@ class AccesoDelphi
         }
 
         try {
-            $this->tabla()->where('Usuario', $usuario)->update(['TokenWeb' => null]);
+            $this->tokens()->where('Usuario', $usuario)->delete();
 
             return true;
         } catch (QueryException $e) {
@@ -100,18 +103,18 @@ class AccesoDelphi
         }
 
         try {
-            $usuarios = $this->tabla()->where('TokenWeb', $token)->limit(2)->pluck('Usuario');
+            $usuario = $this->tokens()->where('TokenWeb', $token)->value('Usuario');
+            // Un usuario borrado en Delphi pierde el acceso aunque quede su token.
+            if ($usuario === null || ! $this->tabla()->where('Usuario', $usuario)->exists()) {
+                return null;
+            }
         } catch (QueryException $e) {
             report($e);
 
             return null;
         }
 
-        if ($usuarios->count() !== 1) {
-            return null;
-        }
-
-        $cuenta = User::where('usuario_delphi', trim($usuarios->first()))->first();
+        $cuenta = User::where('usuario_delphi', trim($usuario))->first();
 
         return $cuenta && $this->permitido($cuenta) ? $cuenta : null;
     }
@@ -119,5 +122,10 @@ class AccesoDelphi
     private function tabla()
     {
         return DB::connection('mysql2')->table('tblusuarios');
+    }
+
+    private function tokens()
+    {
+        return DB::connection('mysql2')->table('tblusuariostoken');
     }
 }
