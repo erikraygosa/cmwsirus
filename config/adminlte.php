@@ -350,7 +350,7 @@ return [
             'text' => 'Cambiar contraseña',
             'url' => 'reset',
             'icon' => 'fas fa-fw fa-lock',
-            // 'can' => 'adminusers',
+            'can' => 'horararios', // mismo permiso que exige la ruta
         ],
         [
             'text'    => 'Expedientes',
@@ -394,7 +394,7 @@ return [
             'can' => 'combustible_ver',
         ],
 
-        ['header' => 'Programa de Trabajo'],
+        ['header' => 'Programa de Trabajo', 'can' => 'horararios'],
         [
             'text' => 'Plan de Servicio',
             'icon' => 'fas fa-fw fa-user',

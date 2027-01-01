@@ -18,7 +18,10 @@ it('keeps a fuel-only account out of every other module', function () {
         ['GET', '/imagenes'], ['POST', '/imagenes/adjuntos'], ['DELETE', '/imagenes/folio/1'], ['DELETE', '/imagenes/adjuntos/1'],
         ['POST', '/imagenesAccidente'], ['DELETE', '/imagenesAccidente/1'], ['POST', '/accidentes/actualizarestado'],
         ['GET', '/accidentes/generarpdf'], ['POST', '/registro/1/actualizar'], ['POST', '/update-record'],
-        ['GET', '/accidentes'], ['GET', '/horarios'], ['GET', '/expedientes'], ['GET', '/users'],
+        ['GET', '/accidentes'], ['GET', '/horarios'], ['GET', '/expedientes'], ['GET', '/users'], ['GET', '/reset'],
+        ['GET', '/combustible/crear'], ['POST', '/combustible/cargas'], ['GET', '/combustible/cargas/1/editar'],
+        ['PUT', '/combustible/cargas/1'], ['POST', '/combustible/cargas/1/cancelar'], ['GET', '/combustible/auditoria'],
+        ['GET', '/combustible/precios'], ['POST', '/combustible/precios'], ['DELETE', '/combustible/precios/2026-01-01'],
     ] as [$method, $url]) {
         expect($this->json($method, $url)->status())->toBe(403, "$method $url");
     }

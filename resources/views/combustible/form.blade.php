@@ -17,13 +17,18 @@
 <div class="col-md-6"><label for="NumeroTicket">Número de ticket</label><input id="NumeroTicket" name="NumeroTicket" type="text" class="form-control" maxlength="50" value="{{ $row->NumeroTicket??'' }}" required></div>
 <div class="col-md-6"><label for="Km">Kilometraje (opcional)</label><input id="Km" name="Km" type="number" min="0" max="4294967295" step="1" class="form-control" value="{{ $row->Km??'' }}"></div>
 </div>
-<div class="row mt-3"><div class="col-md-4"><label for="Litros">Litros</label><input id="Litros" name="Litros" type="number" min="0.001" max="{{ config('combustible.max_litros') }}" step="0.001" class="form-control" value="{{ $row->Litros??'' }}" required></div>
+<div class="row mt-3"><div class="col-md-4"><label for="Litros">Litros</label><input id="Litros" name="Litros" type="number" min="0.001" max="{{ config('combustible.max_litros') }}" step="0.001" class="form-control" value="{{ $row->Litros??'' }}" required><div id="fuel-litres-warning" class="alert alert-danger mt-2 mb-0 d-none" role="alert"></div></div>
 <div class="col-md-8"><label>Precio e importe</label><p id="fuel-quote" aria-live="polite">{{ $row?'Precio histórico: $'.$row->PrecioLitro.' · Importe: $'.$row->Importe.' · Precio del '.$row->FechaPrecio:'Ingrese fecha de carga y litros para consultar el precio.' }}</p></div></div>
 <label for="Observaciones" class="mt-3">Observaciones (opcional)</label><textarea id="Observaciones" name="Observaciones" class="form-control" maxlength="255">{{ $row->Observaciones??'' }}</textarea>
 <button type="submit" class="btn btn-primary">{{ $row?'Guardar cambios':'Registrar carga' }}</button>
 <button id="fuel-discard" type="button" class="btn btn-outline-secondary">Descartar borrador</button>
 </form>
 </div>
+<dialog id="fuel-litres-dialog" class="border border-danger rounded p-4 text-center" aria-labelledby="fuel-litres-title" style="max-width:22rem">
+<h2 class="h4 text-danger" id="fuel-litres-title"><i class="fas fa-exclamation-triangle mr-1"></i> Revisa los litros</h2>
+<p id="fuel-litres-detail"></p>
+<form method="dialog"><button class="btn btn-danger btn-block">Corregir</button></form>
+</dialog>
 <div class="modal fade" id="fuel-qr" tabindex="-1" role="dialog" aria-labelledby="fuel-qr-title" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
 <div class="modal-header"><h2 class="h5" id="fuel-qr-title">Escanear QR de unidad</h2><button type="button" class="close" data-dismiss="modal" aria-label="Cerrar">&times;</button></div>
 <div class="modal-body"><div id="fuel-reader"></div><p id="fuel-camera-message" role="status">Se requiere permiso de cámara y HTTPS. También puede buscar la unidad manualmente.</p></div>
@@ -44,6 +49,18 @@
  const save=()=>{try {const data=Object.fromEntries(fields.map(name=>[name,form.elements[name].value]));data.label=select.selectedOptions[0]?.textContent||'';sessionStorage.setItem(key,JSON.stringify(data));}catch(e){}};
  try {const data=JSON.parse(sessionStorage.getItem(key)||'null');if(data){if(data.IdUnidad)select.add(new Option(data.label,data.IdUnidad));fields.forEach(name=>{if(data[name]!==undefined)form.elements[name].value=data[name];});}}catch(e){}
  form.addEventListener('input',save);form.addEventListener('change',save);
+ // Aviso propio al pasar el tope por carga: visible al escribir y en ventana al intentar guardar.
+ const litros=form.elements.Litros, warning=document.getElementById('fuel-litres-warning'), maxLitros=Number(litros.max);
+ const litresMessage=()=>Number(litros.value)>maxLitros?'Capturaste '+Number(litros.value).toLocaleString('es-MX')+' litros. El máximo por carga es '+maxLitros+'. Revisa el punto decimal.':'';
+ const showWarning=()=>{const text=litresMessage();warning.textContent=text;warning.classList.toggle('d-none',!text);};
+ litros.addEventListener('input',showWarning);showWarning();
+ litros.addEventListener('invalid',event=>{
+  const text=litresMessage(); if(!text) return;
+  event.preventDefault();showWarning();
+  document.getElementById('fuel-litres-detail').textContent=text;
+  const dialog=document.getElementById('fuel-litres-dialog'); if(!dialog.open) dialog.showModal();
+ });
+ document.getElementById('fuel-litres-dialog').addEventListener('close',()=>{litros.focus();litros.select();});
  form.addEventListener('fuel:success',()=>{try{sessionStorage.removeItem(key);}catch(e){}});
  document.getElementById('fuel-discard').onclick=()=>{if(confirm('¿Descartar los datos pendientes y comenzar de nuevo? No deshace cargas ya guardadas.')){try{sessionStorage.removeItem(key);}catch(e){}location.reload();}};
  if($.fn.select2){
