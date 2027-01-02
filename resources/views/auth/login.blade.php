@@ -68,7 +68,7 @@ style="background-image: url('{{ asset('images/back2.png') }}');">
 <script>
 (function () {
     function refreshCsrf() {
-        fetch('/csrf-token', { credentials: 'same-origin' })
+        return fetch('/csrf-token', { credentials: 'same-origin' })
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (data) {
                 if (!data || !data.token) return;
@@ -86,6 +86,24 @@ style="background-image: url('{{ asset('images/back2.png') }}');">
     });
 
     setInterval(refreshCsrf, 30 * 60 * 1000);
+
+    // Al enviar se pide un token fresco y se bloquea el botón: una pantalla vieja o un
+    // doble toque ya no mandan un token vencido.
+    var form = document.querySelector('form');
+    var button = form.querySelector('button[type="submit"]');
+    form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        if (button.disabled) return;
+        button.disabled = true;
+        button.textContent = 'Entrando…';
+        refreshCsrf().then(function () { form.submit(); });
+    });
+    window.addEventListener('pageshow', function (event) {
+        if (!event.persisted) return;
+        button.disabled = false;
+        button.textContent = 'Iniciar Sesión';
+        refreshCsrf();
+    });
 })();
 </script>
 </body>

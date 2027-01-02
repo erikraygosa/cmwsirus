@@ -6,6 +6,7 @@
             <file>tests/Unit/CombustibleDatabaseTest.php</file>
             <file>tests/Feature/AccesoModulosTest.php</file>
             <file>tests/Feature/LoginAvisoTest.php</file>
+            <file>tests/Feature/SesionVencidaTest.php</file>
             <file>tests/Feature/AccesoDelphiTest.php</file>
         </testsuite>
     </testsuites>

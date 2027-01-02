@@ -19,12 +19,21 @@
 window.fuelMessage = function(message, ok=false) {
  const el=document.getElementById('fuel-message'); el.textContent=message; el.className='alert '+(ok?'alert-success':'alert-danger'); el.scrollIntoView({block:'nearest'});
 };
+// Sesión vencida: recargar lleva al login y de regreso a la captura, con el borrador guardado.
+window.fuelExpired = function() {
+ let last=0; try{last=Number(sessionStorage.getItem('combustible:recarga')||0);}catch(e){}
+ if(Date.now()-last<60000){fuelMessage('Tu sesión se venció. Cierra la pestaña y vuelve a entrar.');return;}
+ try{sessionStorage.setItem('combustible:recarga',String(Date.now()));}catch(e){}
+ location.reload();
+};
+$(document).ajaxError((event,xhr)=>{if(xhr.status===401||xhr.status===419)fuelExpired();});
 window.fuelRequest = async function(url, options={}) {
  const controller=new AbortController();
  const timer=setTimeout(()=>controller.abort(),(options.method||'GET')==='GET'?10000:30000);
  try{
   const response=await fetch(url, {...options, signal:controller.signal,headers:{'Accept':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content||@json(csrf_token()), ...options.headers}});
-  if(response.status===419) throw new Error('Tu sesión expiró. Recarga la página para continuar; los datos ingresados se conservan en el borrador.');
+  if(response.status===401||response.status===419) fuelExpired();
+  if(response.status===401||response.status===419) throw new Error('Tu sesión expiró. Recarga la página para continuar; los datos ingresados se conservan en el borrador.');
   const data=await response.json().catch(()=>({message:'Respuesta inesperada del servidor. Reintente el mismo envío.'}));
   if(!response.ok) throw new Error((Object.values(data.errors||{}).flat().join(' ')||data.message||'No se pudo completar la solicitud.')+(data.operacion?' Identificador: '+data.operacion:''));
   return data;
@@ -33,8 +42,8 @@ window.fuelRequest = async function(url, options={}) {
   throw error;
  }finally{clearTimeout(timer);}
 };
-// Mantener la sesión viva mientras la página esté abierta (ping cada 10 min).
-(()=>{const ping=()=>{if(!document.hidden)fetch(@json(route('combustible.units'))+'?q=',{headers:{'Accept':'application/json','X-Requested-With':'XMLHttpRequest'}}).catch(()=>{});};setInterval(ping,600000);})();
+// Mantener la sesión viva (cada 10 min y al volver a la pestaña) y avisar si ya se venció.
+(()=>{const ping=()=>{if(!document.hidden)fetch(@json(route('combustible.units'))+'?q=',{headers:{'Accept':'application/json','X-Requested-With':'XMLHttpRequest'}}).then(r=>{if(r.status===401||r.status===419)fuelExpired();}).catch(()=>{});};setInterval(ping,600000);document.addEventListener('visibilitychange',ping);})();
 document.querySelectorAll('form[data-fuel-mutation]').forEach(form=>form.addEventListener('submit',async event=>{
  event.preventDefault(); if(form.dataset.busy==='1') return;
  if(form.dataset.confirm && !confirm(form.dataset.confirm)) return;

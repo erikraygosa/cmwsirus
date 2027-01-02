@@ -32,7 +32,8 @@ return [
     |
     */
 
-    'lifetime' => env('SESSION_LIFETIME', 12000),
+    // Mínimo 7 días sin actividad: la captura en teléfono queda abierta entre turnos.
+    'lifetime' => max((int) env('SESSION_LIFETIME', 10080), 10080),
 
     'expire_on_close' => env('SESSION_EXPIRE_ON_CLOSE', false),
 
@@ -127,10 +128,8 @@ return [
     |
     */
 
-    'cookie' => env(
-        'SESSION_COOKIE',
-        Str::slug(env('APP_NAME', 'laravel'), '_').'_session'
-    ),
+    // Nombre propio: la cookie se comparte en el dominio y otro sistema no debe pisarla.
+    'cookie' => 'csirus_session',
 
     /*
     |--------------------------------------------------------------------------
